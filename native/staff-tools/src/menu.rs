@@ -21,7 +21,8 @@ enum Content {
 #[derive(Clone)]
 pub struct View {
     window: i32,
-    back: usize,
+    /// The first slot of the page buttons' row, past the last slot when there is one page.
+    buttons: usize,
     previous: Option<usize>,
     next: Option<usize>,
     content: Content,
@@ -195,9 +196,10 @@ fn show(
     pages: usize,
     content: Content,
 ) {
-    let back = items.len();
-    items.resize(back + 9, None);
-    items[back] = keyed(host, "minecraft:arrow", "menu-close", &[]);
+    let buttons = items.len();
+    if pages > 1 {
+        items.resize(buttons + 9, None);
+    }
     let previous = (pages > 1).then_some(if page == 1 { pages } else { page - 1 });
     let next = (pages > 1).then_some(if page == pages { 1 } else { page + 1 });
     for (offset, key, dest) in [
@@ -205,7 +207,7 @@ fn show(
         (NEXT, "menu-next", next),
     ] {
         if let Some(dest) = dest {
-            items[back + offset] = keyed(
+            items[buttons + offset] = keyed(
                 host,
                 "minecraft:spectral_arrow",
                 key,
@@ -220,7 +222,7 @@ fn show(
                 viewer,
                 View {
                     window,
-                    back,
+                    buttons,
                     previous,
                     next,
                     content,
@@ -239,10 +241,7 @@ pub fn clicked(host: &mut dyn ServerHost, viewer: u128, window: i32, slot: i32) 
     else {
         return;
     };
-    if slot == view.back {
-        return host.close_menu(viewer);
-    }
-    let turn = match slot.checked_sub(view.back) {
+    let turn = match slot.checked_sub(view.buttons) {
         Some(PREVIOUS) => view.previous,
         Some(NEXT) => view.next,
         _ => None,

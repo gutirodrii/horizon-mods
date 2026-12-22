@@ -76,7 +76,6 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("invsee-nothing-moved", "&cNothing moved: {error}."),
     ("invsee-title", "{player}'s inventory"),
     ("endersee-title", "{player}'s ender chest"),
-    ("invsee-close", "&fBack to Game"),
     ("invsee-offhand", "&7Off hand →"),
     (
         "invsee-info-online",
@@ -221,7 +220,6 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("reports-menu-at", "&8{at}"),
     ("menu-previous", "&fPrevious page · {page}"),
     ("menu-next", "&fNext page · {page}"),
-    ("menu-close", "&fBack to Game"),
     // Last positions.
     (
         "lastpos-online",

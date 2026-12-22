@@ -58,7 +58,8 @@ and try again.
 `/staffmode` saves your inventory to disk and gives you the kit with vanish, freeze, inventory inspection
 and random teleport. It starts vanish when `[staff_mode] vanish` is enabled and you have
 permission. In Interact, right-click a player within five blocks to use freeze or inventory inspection.
-Staff mode allows flight and protects the kit in both modes. Building, attacks, item pickup and inventory moves
+In staff mode you have night vision (full brightness, without particles or an icon), you can fly, and the kit is
+protected in both modes. Building, attacks, item pickup and inventory moves
 stay disabled. Right-click a chest to inspect its contents silently. Doors, buttons and levers work in Interact.
 
 `/staffmode` again gives your inventory back. So does leaving the server. After a crash it comes back at your next

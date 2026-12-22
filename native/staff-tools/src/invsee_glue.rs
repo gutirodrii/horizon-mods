@@ -201,7 +201,6 @@ fn cells(host: &dyn ServerHost, viewer: u128) -> Vec<Option<ItemStack>> {
                 "invsee-offhand",
                 &[],
             ),
-            Cell::Close => menu::keyed(host, "minecraft:arrow", "invsee-close", &[]),
             Cell::Info { name, online, busy } => {
                 let (key, error) = match &busy {
                     Some(error) => ("invsee-info-busy", error.as_str()),
@@ -1026,11 +1025,6 @@ pub fn clicked(host: &mut dyn ServerHost, viewer: u128, window: i32, slot: i32, 
     // Cross-region path when target is online in another region.
     let target_far = host.player(target).is_some() && !is_local_in_level(host, target, None);
     if target_far {
-        if own.is_none() && usize::try_from(slot).ok() == Some(invsee::CLOSE_SLOT) {
-            close(host, viewer);
-            host.close_menu(viewer);
-            return true;
-        }
         let busy = state::with(|s| s.invsee_moves.iter().any(|m| m.viewer() == Some(viewer)))
             == Some(true);
         if busy {
@@ -1644,7 +1638,7 @@ mod tests {
         menu::open_peek(&mut host, 1, snapshot, 1);
         let (first, items) = host.players[&1].open_window.clone().unwrap();
         assert_eq!(items[44].as_ref().unwrap().count(), 45);
-        assert_eq!(items[45].as_ref().unwrap().item(), item_key(4));
+        assert!(items[45].is_none(), "no close button");
         for slot in [47, 51] {
             assert_eq!(items[slot].as_ref().unwrap().item(), item_key(5));
         }
@@ -1652,17 +1646,14 @@ mod tests {
         let (last, items) = host.players[&1].open_window.clone().unwrap();
         assert_eq!(items[0].as_ref().unwrap().count(), 46);
         assert_eq!(items[8].as_ref().unwrap().count(), 54);
-        menu::clicked(&mut host, 1, first, 45);
+        menu::clicked(&mut host, 1, first, 47);
         menu::clicked(&mut host, 1, last, 51);
-        let (window, items) = host.players[&1].open_window.clone().unwrap();
+        let (_, items) = host.players[&1].open_window.clone().unwrap();
         assert_eq!(items[0].as_ref().unwrap().count(), 1);
-        menu::clicked(&mut host, 1, window, 45);
-        assert!(host.players[&1].open_window.is_none());
 
         menu::open_peek(&mut host, 1, vec![None; 27].into(), 1);
         let (window, items) = host.players[&1].open_window.clone().unwrap();
-        assert_eq!(items[27].as_ref().unwrap().item(), item_key(4));
-        assert!(items[29].is_none() && items[33].is_none());
+        assert_eq!(items.len(), 27, "one page has no button row");
         menu::clicked(&mut host, 1, window, 33);
         assert_eq!(host.players[&1].open_window.as_ref().unwrap().0, window);
         state::set(None);
