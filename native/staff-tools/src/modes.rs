@@ -1065,6 +1065,69 @@ mod tests {
     }
 
     #[test]
+    fn a_return_mode_that_failed_to_save_is_retried_and_never_restored_stronger() {
+        use mod_api::GameMode::{Creative, Survival};
+        use mod_api::Hooks;
+        let _phase = mod_api::__private::PhaseOwner::scope(mod_api::__private::ModPhase::World);
+        let _serial = state::test_serial();
+        let dir = store::scratch("vanish-unsaved");
+        let load = || {
+            state::set(Some(state::State::open(
+                &dir,
+                None,
+                Default::default(),
+                Default::default(),
+            )))
+        };
+        // A directory in the temporary file's place makes every write fail.
+        let blocked = dir.join(".vanish.json.tmp");
+        let demote = |host: &mut RestoreHost| {
+            let player = host.player_ref();
+            assert!(player.set_game_mode(host, Survival));
+            crate::Mod.player_game_mode_cause(
+                host,
+                &mut mod_api::PlayerGameModeCauseEvent {
+                    player: 42,
+                    name: "Staffer",
+                    from: Creative,
+                    to: Survival,
+                    cause: "command",
+                },
+            );
+        };
+        load();
+        let mut host = RestoreHost::new(42, true);
+        host.mode = Creative;
+        let actor = Actor::player(&host, 42);
+        actions::vanish_command(&mut host, &actor, false);
+        std::fs::create_dir(&blocked).unwrap();
+        demote(&mut host);
+
+        // Restarting before any write took: the file still says creative.
+        load();
+        std::fs::remove_dir(&blocked).unwrap();
+        crate::observer::confirm(&host, 42);
+        actions::vanish_command(&mut host, &actor, false);
+        assert_eq!(host.mode, Survival);
+        assert!(!host.hidden && !host.abilities.may_fly);
+
+        // With the server still up, the retry writes the change.
+        assert!(host.player_ref().set_game_mode(&mut host, Creative));
+        actions::vanish_command(&mut host, &actor, false);
+        std::fs::create_dir(&blocked).unwrap();
+        demote(&mut host);
+        std::fs::remove_dir(&blocked).unwrap();
+        state::with(|s| s.vanish.as_mut().unwrap().retry());
+        let file = std::fs::read_to_string(dir.join("vanish.json")).unwrap();
+        let data: serde_json::Value = serde_json::from_str(&file).unwrap();
+        assert_eq!(
+            data["original"][store::uuid_string(42)]["mode"],
+            Survival.id()
+        );
+        state::set(None);
+    }
+
+    #[test]
     fn losing_vanish_reveals_a_trapped_observer_and_retries_the_landing_after_restart() {
         use mod_api::GameMode::{Adventure, Spectator};
         let _phase = mod_api::__private::PhaseOwner::scope(mod_api::__private::ModPhase::World);

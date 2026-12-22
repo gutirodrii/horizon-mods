@@ -60,6 +60,46 @@ impl Original {
     }
 }
 
+/// How much a game mode lets a player do.
+fn power(mode: i32) -> u8 {
+    match GameMode::from_id(mode) {
+        Some(GameMode::Survival) => 1,
+        Some(GameMode::Spectator) => 2,
+        Some(GameMode::Creative) => 3,
+        _ => 0,
+    }
+}
+
+/// At the first login after a restart, a saved return mode stronger than the one the server
+/// saved for the player may be out of date: the player's own mode replaces it.
+pub fn confirm(host: &dyn ServerHost, uuid: u128) {
+    let Some(current) = Original::capture(host, uuid) else {
+        return;
+    };
+    state::with(|s| {
+        let Ok(vanish) = &mut s.vanish else {
+            return;
+        };
+        let Some(saved) = vanish.take_unconfirmed(uuid) else {
+            return;
+        };
+        if power(saved.mode) <= power(current.mode) {
+            return;
+        }
+        let flies = [GameMode::Creative, GameMode::Spectator]
+            .map(GameMode::id)
+            .contains(&current.mode);
+        let lowered = Original {
+            may_fly: flies,
+            flying: flies && current.flying,
+            ..current
+        };
+        if let Err(error) = vanish.remember_mode(uuid, lowered) {
+            eprintln!("[staff-tools] saving return game mode: {error}");
+        }
+    });
+}
+
 pub fn saved(uuid: u128) -> Option<Original> {
     state::with(|s| s.vanish.as_ref().ok()?.original(uuid)).flatten()
 }

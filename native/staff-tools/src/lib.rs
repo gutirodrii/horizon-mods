@@ -297,6 +297,11 @@ impl Hooks for Mod {
             event.phase,
             mod_api::WorldPhase::WorldCloseFinal | mod_api::WorldPhase::WorldCloseFailed
         ) {
+            state::with(|s| {
+                if let Ok(vanish) = &mut s.vanish {
+                    vanish.retry();
+                }
+            });
             state::set(None);
         }
     }
@@ -402,6 +407,9 @@ impl Hooks for Mod {
             let second = s.ticks % 20 == 0;
             if second {
                 s.second_epoch = s.second_epoch.wrapping_add(1);
+                if let Ok(vanish) = &mut s.vanish {
+                    vanish.retry();
+                }
             }
             if s.ticks % 600 == 0 && s.xray_dirty {
                 s.save_xray();
@@ -606,6 +614,7 @@ impl Hooks for Mod {
         if vanished {
             actions::apply_vanish(host, uuid, true);
         }
+        observer::confirm(host, uuid);
         actions::drop_lost_powers(host, uuid);
         modes::restore(host, uuid);
         if vanished && state::with(|s| s.vanished(uuid)) == Some(true) {

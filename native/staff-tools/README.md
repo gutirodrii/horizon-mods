@@ -55,6 +55,10 @@ Run `/vanish` again to appear and restore your flight settings. If you're inside
 block or high above the ground, it looks for a safe spot nearby. If none is available, fly closer to open ground
 and try again.
 
+If `vanish.json` can't be written, a mode change stays in memory and is written again every second. A restart can
+still beat that, so at the first join afterwards you never get back a more powerful game mode than the one the
+server saved for you.
+
 `/staffmode` saves your inventory to disk and gives you the kit with vanish, freeze, inventory inspection
 and random teleport. It starts vanish when `[staff_mode] vanish` is enabled and you have
 permission. In Interact, right-click a player within five blocks to use freeze or inventory inspection.

@@ -1,7 +1,7 @@
 //! Who is vanished (`vanish.json`, as the SMP wrote it), so it lasts over a restart and a rejoin.
 //! The game hides them from everyone without `staff-tools.vanish.see`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,11 @@ struct Data {
 pub struct Vanish {
     path: PathBuf,
     data: Data,
+    /// Return modes read at the start and not yet checked against the player: a change whose
+    /// write failed before the restart would leave an older mode in the file.
+    loaded: BTreeSet<String>,
+    /// Memory is ahead of the file: written again until it takes.
+    unsaved: bool,
 }
 
 impl Vanish {
@@ -34,7 +39,35 @@ impl Vanish {
                 .collect(),
             ..Data::default()
         })?;
-        Ok(Self { path, data })
+        let loaded = data.original.keys().cloned().collect();
+        Ok(Self {
+            path,
+            data,
+            loaded,
+            unsaved: false,
+        })
+    }
+
+    /// The saved return mode, the first time it is asked for after a restart.
+    pub fn take_unconfirmed(&mut self, uuid: u128) -> Option<Original> {
+        let key = store::uuid_string(uuid);
+        self.loaded
+            .remove(&key)
+            .then(|| self.data.original.get(&key).copied())
+            .flatten()
+    }
+
+    fn write(&mut self) -> Result<(), String> {
+        let written = store::write_json(&self.path, &self.data);
+        self.unsaved = written.is_err();
+        written
+    }
+
+    /// Writes again what an earlier write left only in memory.
+    pub fn retry(&mut self) {
+        if self.unsaved && self.write().is_ok() {
+            println!("[staff-tools] vanish.json is saved again");
+        }
     }
 
     pub fn is(&self, uuid: u128) -> bool {
@@ -56,15 +89,17 @@ impl Vanish {
     /// The server already applied a manual change. Even if persistence fails, never
     /// restore the previous (possibly more privileged) mode when the player appears.
     pub fn remember_mode(&mut self, uuid: u128, mode: Original) -> Result<(), String> {
-        self.data.original.insert(store::uuid_string(uuid), mode);
-        store::write_json(&self.path, &self.data)
+        let key = store::uuid_string(uuid);
+        self.loaded.remove(&key);
+        self.data.original.insert(key, mode);
+        self.write()
     }
 
     /// Revocation takes effect in memory even if the disk is unavailable. An
     /// original without membership is a pending safe return, including after restart.
     pub fn revoke(&mut self, uuid: u128) {
         self.data.vanished.remove(&store::uuid_string(uuid));
-        if let Err(error) = store::write_json(&self.path, &self.data) {
+        if let Err(error) = self.write() {
             eprintln!("[staff-tools] revoking vanish: {error}");
         }
     }
@@ -75,7 +110,7 @@ impl Vanish {
             .original
             .remove(&store::uuid_string(uuid))
             .is_some()
-            && let Err(error) = store::write_json(&self.path, &self.data)
+            && let Err(error) = self.write()
         {
             eprintln!("[staff-tools] clearing saved mode: {error}");
         }
@@ -90,6 +125,7 @@ impl Vanish {
     ) -> Result<(), String> {
         let key = store::uuid_string(uuid);
         let mut next = self.data.clone();
+        let changed = key.clone();
         if let Some(original) = original {
             next.vanished.insert(key.clone(), name.to_owned());
             next.original.insert(key, original);
@@ -99,6 +135,8 @@ impl Vanish {
         }
         store::write_json(&self.path, &next)?;
         self.data = next;
+        self.loaded.remove(&changed);
+        self.unsaved = false;
         Ok(())
     }
 }
