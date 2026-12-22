@@ -1127,6 +1127,88 @@ mod tests {
         state::set(None);
     }
 
+    fn restart(dir: &std::path::Path) {
+        state::set(Some(state::State::open(
+            dir,
+            None,
+            Default::default(),
+            Default::default(),
+        )));
+    }
+
+    #[test]
+    fn a_return_mode_left_stale_by_a_restart_never_gives_creative_back() {
+        use mod_api::GameMode::{Creative, Survival};
+        use mod_api::Hooks;
+        let _phase = mod_api::__private::PhaseOwner::scope(mod_api::__private::ModPhase::World);
+        let _serial = state::test_serial();
+        for revoked in [false, true] {
+            let dir = store::scratch("vanish-stale");
+            let path = dir.join("vanish.json");
+            restart(&dir);
+            let mut host = RestoreHost::new(42, true);
+            host.mode = Creative;
+            let actor = Actor::player(&host, 42);
+            actions::vanish_command(&mut host, &actor, false);
+            let stale = std::fs::read(&path).unwrap();
+            // A directory in the file's place makes the write of the change fail.
+            std::fs::remove_file(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
+            assert!(host.player_ref().set_game_mode(&mut host, Survival));
+            crate::Mod.player_game_mode_cause(
+                &mut host,
+                &mut mod_api::PlayerGameModeCauseEvent {
+                    player: 42,
+                    name: "Staffer",
+                    from: Creative,
+                    to: Survival,
+                    cause: "command",
+                },
+            );
+            // The server stops before any write of it got through.
+            state::set(None);
+            std::fs::remove_dir(&path).unwrap();
+            std::fs::write(&path, stale).unwrap();
+            restart(&dir);
+            if revoked {
+                host.operator = false;
+                actions::drop_lost_powers(&mut host, 42);
+            } else {
+                actions::vanish_command(&mut host, &actor, false);
+            }
+            assert!(!host.hidden);
+            assert_eq!(host.mode, Survival, "revoked: {revoked}");
+            assert!(!host.abilities.may_fly);
+            state::set(None);
+        }
+    }
+
+    #[test]
+    fn a_staffer_vanished_in_survival_gets_survival_back_after_a_restart() {
+        use mod_api::GameMode::{Spectator, Survival};
+        let _phase = mod_api::__private::PhaseOwner::scope(mod_api::__private::ModPhase::World);
+        let _serial = state::test_serial();
+        for revoked in [false, true] {
+            let dir = store::scratch("vanish-survival");
+            restart(&dir);
+            let mut host = RestoreHost::new(42, true);
+            host.mode = Survival;
+            let actor = Actor::player(&host, 42);
+            actions::vanish_command(&mut host, &actor, false);
+            assert!(host.player_ref().set_game_mode(&mut host, Spectator));
+            restart(&dir);
+            if revoked {
+                host.operator = false;
+                actions::drop_lost_powers(&mut host, 42);
+            } else {
+                actions::vanish_command(&mut host, &actor, false);
+            }
+            assert!(!host.hidden);
+            assert_eq!(host.mode, Survival, "revoked: {revoked}");
+            state::set(None);
+        }
+    }
+
     #[test]
     fn losing_vanish_reveals_a_trapped_observer_and_retries_the_landing_after_restart() {
         use mod_api::GameMode::{Adventure, Spectator};

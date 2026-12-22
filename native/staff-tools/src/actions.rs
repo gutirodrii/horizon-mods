@@ -135,6 +135,7 @@ pub fn drop_lost_powers(host: &mut dyn ServerHost, uuid: u128) {
             actor.name,
             perm::MODE
         );
+        observer::lower(host, uuid);
         crate::modes::leave(host, &actor, uuid, true);
     }
     let vanished = vanished && state::with(|s| s.vanished(uuid)) == Some(true);
@@ -156,7 +157,9 @@ pub fn drop_lost_powers(host: &mut dyn ServerHost, uuid: u128) {
     } else if vanished {
         return;
     }
-    // Visible players can still need a safe landing after permission loss.
+    // Visible players can still need a safe landing after permission loss. Losing the
+    // permission never raises their mode.
+    observer::lower(host, uuid);
     if observer::saved(uuid).is_some() && observer::restore(host, uuid).is_ok() {
         state::with(|s| {
             if let Ok(vanish) = &mut s.vanish {

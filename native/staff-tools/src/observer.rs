@@ -70,9 +70,8 @@ fn power(mode: i32) -> u8 {
     }
 }
 
-/// At the first login after a restart, a saved return mode stronger than the one the server
-/// saved for the player may be out of date: the player's own mode replaces it.
-pub fn confirm(host: &dyn ServerHost, uuid: u128) {
+/// Lowers a saved return mode stronger than the player's mode to the player's own.
+pub fn lower(host: &dyn ServerHost, uuid: u128) {
     let Some(current) = Original::capture(host, uuid) else {
         return;
     };
@@ -80,7 +79,8 @@ pub fn confirm(host: &dyn ServerHost, uuid: u128) {
         let Ok(vanish) = &mut s.vanish else {
             return;
         };
-        let Some(saved) = vanish.take_unconfirmed(uuid) else {
+        vanish.confirm(uuid);
+        let Some(saved) = vanish.original(uuid) else {
             return;
         };
         if power(saved.mode) <= power(current.mode) {
@@ -98,6 +98,14 @@ pub fn confirm(host: &dyn ServerHost, uuid: u128) {
             eprintln!("[staff-tools] saving return game mode: {error}");
         }
     });
+}
+
+/// After a restart the file may hold a mode older than the player's: check it, once,
+/// before anything restores it.
+pub fn confirm(host: &dyn ServerHost, uuid: u128) {
+    if state::with(|s| s.vanish.as_ref().is_ok_and(|v| v.unconfirmed(uuid))) == Some(true) {
+        lower(host, uuid);
+    }
 }
 
 pub fn saved(uuid: u128) -> Option<Original> {
@@ -314,6 +322,7 @@ fn return_to_normal(
 
 pub fn restore(host: &mut dyn ServerHost, uuid: u128) -> Result<(), &'static str> {
     let player = host.player(uuid).ok_or("observer-failed")?;
+    confirm(host, uuid);
     let Some(original) = saved(uuid) else {
         // A legacy entry may have no saved mode yet.
         return Ok(());

@@ -48,13 +48,14 @@ impl Vanish {
         })
     }
 
-    /// The saved return mode, the first time it is asked for after a restart.
-    pub fn take_unconfirmed(&mut self, uuid: u128) -> Option<Original> {
-        let key = store::uuid_string(uuid);
-        self.loaded
-            .remove(&key)
-            .then(|| self.data.original.get(&key).copied())
-            .flatten()
+    /// Whether the saved return mode still comes from the file, unchecked against the player.
+    pub fn unconfirmed(&self, uuid: u128) -> bool {
+        self.loaded.contains(&store::uuid_string(uuid))
+    }
+
+    /// The saved return mode is checked or replaced.
+    pub fn confirm(&mut self, uuid: u128) {
+        self.loaded.remove(&store::uuid_string(uuid));
     }
 
     fn write(&mut self) -> Result<(), String> {
@@ -90,7 +91,7 @@ impl Vanish {
     /// restore the previous (possibly more privileged) mode when the player appears.
     pub fn remember_mode(&mut self, uuid: u128, mode: Original) -> Result<(), String> {
         let key = store::uuid_string(uuid);
-        self.loaded.remove(&key);
+        self.confirm(uuid);
         self.data.original.insert(key, mode);
         self.write()
     }
@@ -105,6 +106,7 @@ impl Vanish {
     }
 
     pub fn finish_return(&mut self, uuid: u128) {
+        self.confirm(uuid);
         if self
             .data
             .original
@@ -123,6 +125,7 @@ impl Vanish {
         name: &str,
         original: Option<Original>,
     ) -> Result<(), String> {
+        self.confirm(uuid);
         let key = store::uuid_string(uuid);
         let mut next = self.data.clone();
         let changed = key.clone();
